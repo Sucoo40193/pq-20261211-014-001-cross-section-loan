@@ -5,10 +5,11 @@ import {collect} from '../curation/contribute.js';
 import {listIntake, inspectIntake} from '../curation/register.js';
 import {contrast, readiness} from '../curation/preview.js';
 import {arrange, known, release, listOf, requireRule, canFetchArtwork} from '../curation/rules.js';
+import {applyLoan, loanBoard as buildLoanBoard, loanEntry} from '../curation/loans.js';
 
 const decode = row => row === undefined ? null : JSON.parse(row.value);
 const setup = Object.fromEntries(areas.map(section => [section.id, []]));
-const first = {revision: 0, slots: setup};
+const first = {revision: 0, slots: setup, loans: {}};
 const examplesById = new Map(examples.map(item => [item.id, {...item, artwork: artKey(item.id)}]));
 
 function canonical(value) {
@@ -52,6 +53,7 @@ export function editions(path, clock = () => new Date()) {
       revision: 0,
       slots: {stands: [{id: 'north-gate', mode: 'image'}], loop: [{id: 'rounds', mode: 'image'}],
         lights: [{id: 'dusk', mode: 'image'}]},
+      loans: {},
     };
     const seed = release(state, examplesById, '初刊 · 走进体育场', 1, '2026-12-11T00:00:00.000Z');
     insert.run(1, seed.from, JSON.stringify(seed));
@@ -76,8 +78,21 @@ export function editions(path, clock = () => new Date()) {
   function catalogue(id) {
     known(id);
     const state = draft();
-    const items = [...allPosts().values()].filter(item => item.area === id).map(abstract);
-    return {id, entries: items, picks: state.slots[id], revision: state.revision};
+    const posts = allPosts();
+    const entries = [...posts.values()].filter(item => item.area === id).map(post => ({
+      ...abstract(post),
+      modes: post.consent === 'image' ? ['image', 'text'] : post.consent === 'text' ? ['text'] : [],
+    }));
+    for (const post of posts.values()) {
+      if (post.area === id) continue;
+      const loan = loanEntry(post, state.loans, id);
+      if (loan) entries.push({...abstract(post), modes: loan.modes, loan});
+    }
+    return {id, entries, picks: state.slots[id], revision: state.revision, loans: state.loans};
+  }
+
+  function loanBoardView() {
+    return buildLoanBoard(draft(), allPosts());
   }
 
   function volume(version) {
@@ -112,6 +127,7 @@ export function editions(path, clock = () => new Date()) {
       let next = state;
       let offered = null;
       let letter = null;
+      let loan = null;
       const posts = allPosts();
       if (action === 'layout') {
         next = arrange(state, posts, input.area, input.picks);
@@ -121,6 +137,10 @@ export function editions(path, clock = () => new Date()) {
         receive.run(letter.id, letter.area, JSON.stringify(letter));
         next = {...state, revision: state.revision + 1};
         stage.run(JSON.stringify(next));
+      } else if (action === 'loan') {
+        next = applyLoan(state, posts, input);
+        stage.run(JSON.stringify(next));
+        loan = {id: input.id, grants: next.loans[input.id] ?? {}};
       } else {
         requireRule(action === 'publish', 'unknown_action', '未知办理入口', 404);
         const past = decode(current.get());
@@ -128,7 +148,7 @@ export function editions(path, clock = () => new Date()) {
         offered = release(state, posts, input.name, past.version + 1, clock().toISOString());
         insert.run(offered.version, offered.from, JSON.stringify(offered));
       }
-      const output = {revision: next.revision, volume: offered ? listOf(offered) : null, letter: letter?.id ?? null};
+      const output = {revision: next.revision, volume: offered ? listOf(offered) : null, letter: letter?.id ?? null, loan};
       save.run(key, canonicalInput, JSON.stringify(output));
       db.exec('COMMIT');
       return {...output, replay: false};
@@ -143,7 +163,7 @@ export function editions(path, clock = () => new Date()) {
     return section ? contrast(current, volume(current.latest.version), posts, section) : readiness(current, posts);
   }
 
-  return {draft, catalogue, volume, bibliography, artwork, proof, commit,
+  return {draft, catalogue, loanBoard: loanBoardView, volume, bibliography, artwork, proof, commit,
     intake: query => listIntake(allPosts(), draft(), query),
     letter: (area, key) => inspectIntake(allPosts(), draft(), area, key),
     close: () => db.close()};

@@ -12,6 +12,9 @@ export const box = (...children) => element('div', {class: 'frame'}, ...children
 export const actions = (...children) => element('div', {class: 'controls'}, ...children);
 export const heading = (level, title) => element('h' + level, {}, title);
 
+export const loanLabel = level => level === 'image' ? '图文借展'
+  : level === 'text' ? '仅文字借展' : '未开放借展';
+
 export function button(text, handler, options = {}) {
   const control = element('button', {type: 'button', ...options}, text);
   control.addEventListener('click', handler);

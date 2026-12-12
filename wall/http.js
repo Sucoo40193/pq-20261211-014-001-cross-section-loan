@@ -55,6 +55,7 @@ function read(url, ledger, request, response) {
   if (path === '/api/intake') return json(response, 200, ledger.intake(url.searchParams));
   const letter = path.match(/^\/api\/intake\/([a-z]+)\/([a-z0-9-]+)$/u);
   if (letter) return json(response, 200, ledger.letter(letter[1], letter[2]));
+  if (path === '/api/loans') return json(response, 200, ledger.loanBoard());
   const index = path.match(/^\/api\/index\/(\d+)$/u);
   if (index) return json(response, 200, indexOf(ledger.volume(Number(index[1])), url.searchParams));
   if (path === '/api/show') return json(response, 200, listOf(ledger.volume(null)));
@@ -89,7 +90,8 @@ export function showroom(ledger, directory) {
       const url = new URL(request.url, 'http://localhost');
       const path = url.pathname;
       if (request.method === 'POST') {
-        const edit = path.match(/^\/api\/draft\/(layout|publish|contribute)$/u);
+        const edit = path.match(/^\/api\/draft\/(layout|publish|contribute|loan)$/u)
+          ?? (path === '/api/loans' ? ['/api/loans', 'loan'] : null);
         requireRule(edit, 'not_found', '没有这个办理入口', 404);
         const result = ledger.commit(edit[1], request.headers['x-edit'], await payload(request));
         return json(response, result.replay ? 200 : 201, result);

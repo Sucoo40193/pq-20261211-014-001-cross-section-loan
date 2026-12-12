@@ -22,8 +22,10 @@ export function indexOf(record, query) {
       tally.all++;
       tally[card.mode]++;
       if (mode !== 'all' && card.mode !== mode) continue;
+      const loaned = Boolean(card.origin && card.origin.id !== area.id);
       rows.push({id: card.id, title: card.title, nickname: card.nickname,
-        mode: card.mode, area: area.id, areaName: area.title, order: i + 1});
+        mode: card.mode, area: area.id, areaName: area.title, order: i + 1,
+        origin: card.origin ?? null, originName: card.origin?.title ?? null, loaned});
     }
   }
   return {version: record.version, name: record.name, section, mode, term, tally, rows};

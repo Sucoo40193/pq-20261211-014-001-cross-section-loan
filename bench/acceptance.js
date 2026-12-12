@@ -31,9 +31,16 @@ async function measure(build) {
     assert.equal(stages.detail.detail.count, 1);
     assert.ok(!stages.curate.detail && !stages.letter.detail && !stages.compare.detail);
     assert.ok(!stages.publish.detail);
+    assert.equal(result.loan.leakedImageRequests, 0);
+    assert.equal(result.loan.loanCardImages, 0);
+    assert.equal(result.loan.txtOrigin, true);
+    assert.equal(result.loan.display.viewport, result.loan.display.content);
+    assert.ok(stages['loan-browse']?.tile?.count >= 1);
+    assert.ok(!stages['loan-browse']?.detail);
     if (build === 'split') {
       for (const [name, phase] of [['folio', 'strip'], ['large-card', 'detail'],
-        ['curator', 'curate'], ['letters', 'letter'], ['checklist', 'compare']]) {
+        ['curator', 'curate'], ['letters', 'letter'], ['checklist', 'compare'],
+        ['loans', 'loan-manage']]) {
         const chunk = manifest[build].find(item => item.sources.includes('front/' + name + '.js'));
         assert.ok(result.requests.some(row => row.path === '/' + chunk.url && row.phase === phase), name);
       }

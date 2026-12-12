@@ -28,7 +28,14 @@ export async function register(host, area, signal, edit) {
     try {
       const row = await request('intake/' + area.id + '/' + key, {signal: used});
       if (used.aborted) return;
+      const loanEntries = Object.entries(row.loans ?? {}).filter(([, level]) => level === 'text' || level === 'image');
+      const loanLine = loanEntries.length
+        ? p('跨段借展范围 · ' + loanEntries.map(([target, level]) => target + '：' +
+          (level === 'image' ? '图文' : '仅文字')).join('；'),
+          {class: 'note loan-origin', 'data-intake-loans': row.id})
+        : p('尚未向其他展段开放借展。', {class: 'note'});
       view.replaceChildren(box(heading(3, row.title), p(row.story), p(row.nickname + ' · ' + rights[row.consent]),
+        p('原属展段：' + area.title, {class: 'note', 'data-origin': area.id}), loanLine,
         p(row.current ? '工作稿 ' + row.revision + ' 已采用此来信。' : '当前稿未采用。', {class: 'note'}),
         actions(button('回到选片', () => edit(area.id), {class: 'alt'}))));
     } catch (error) {
@@ -49,9 +56,14 @@ export async function register(host, area, signal, edit) {
       search.set('page', String(page));
       const data = await request('intake?' + search, {signal: used});
       if (used.aborted) return;
-      const items = data.rows.map(row => element('li', {}, heading(3, row.title),
-        p(row.nickname + ' · ' + rights[row.consent] + (row.staged ? ' · 当前稿已选' : '')),
-        actions(button('展开来信', () => inspect(row.id), {class: 'alt', 'data-intake': row.id}))));
+      const items = data.rows.map(row => {
+        const loanCount = Object.values(row.loans ?? {}).filter(level => level === 'text' || level === 'image').length;
+        return element('li', {}, heading(3, row.title),
+          p(row.nickname + ' · ' + rights[row.consent] + (row.staged ? ' · 当前稿已选' : '') +
+            (loanCount ? ' · 已开放 ' + loanCount + ' 个展段借展' : ''),
+            loanCount ? {class: 'loan-origin'} : {}),
+          actions(button('展开来信', () => inspect(row.id), {class: 'alt', 'data-intake': row.id})));
+      });
       results.replaceChildren(p('找到 ' + data.total + ' 张 · 第 ' + data.page + ' / ' + data.pages + ' 页'),
         element('ul', {class: 'picks'}, ...items),
         actions(button('上一页', () => pull(data.page - 1, values), {disabled: data.page === 1, class: 'alt'}),

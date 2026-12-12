@@ -43,5 +43,8 @@ export function abstract(post) {
 
 export function publishedCard(post, mode) {
   const {id, title, story, nickname} = post;
-  return {id, title, story, nickname, mode, artwork: mode === 'image' ? post.artwork : null};
+  const home = area(post.area);
+  return {id, title, story, nickname, mode,
+    origin: home ? {id: home.id, title: home.title} : {id: post.area, title: post.area},
+    artwork: mode === 'image' ? post.artwork : null};
 }

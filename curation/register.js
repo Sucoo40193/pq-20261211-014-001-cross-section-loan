@@ -51,6 +51,7 @@ export function listIntake(posts, draft, query) {
   const rows = matches.slice((page - 1) * capacity, page * capacity).map(post => ({
     id: post.id, title: post.title, nickname: post.nickname, consent: post.consent,
     staged: chosen.has(post.id), receivedAt: post.receivedAt ?? null,
+    loans: draft.loans?.[post.id] ?? null,
   }));
   return {area: id, topic, order: mode, query: keyword, page, pages,
     total: matches.length, revision: draft.revision, counts, rows};
@@ -62,5 +63,6 @@ export function inspectIntake(posts, state, id, key) {
   requireRule(post?.area === id, 'missing_letter', '在该段找不到这封来信', 404);
   const selected = state.slots[id].find(item => item.id === key);
   return {id: key, area: id, title: post.title, story: post.story, nickname: post.nickname,
-    consent: post.consent, current: selected?.mode ?? null, revision: state.revision};
+    consent: post.consent, current: selected?.mode ?? null, revision: state.revision,
+    loans: state.loans?.[key] ?? null};
 }

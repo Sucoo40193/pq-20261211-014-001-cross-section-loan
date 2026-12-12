@@ -7,10 +7,17 @@ function option(value, label) {
 
 function results(data, open) {
   if (!data.rows.length) return p('此刊没有符合条件的展签。');
-  return element('ol', {class: 'picks'}, ...data.rows.map(row => element('li', {},
-    heading(3, row.title), p(row.nickname + ' · ' + row.areaName + ' · 第 ' + row.order + ' 位'),
-    actions(button('打开明信片', () => open(data.version, row.area, row.id),
-      {'data-index-card': row.id, class: 'alt'})))));
+  return element('ol', {class: 'picks'}, ...data.rows.map(row => {
+    const origin = row.loaned && row.origin
+      ? p('跨段借展 · 原属展段：' + row.origin.title,
+        {class: 'note origin-note', 'data-origin': row.origin.id, 'data-index-origin': row.id})
+      : null;
+    return element('li', {class: row.loaned ? 'loan-card' : ''},
+      heading(3, row.title), p(row.nickname + ' · 展出展段：' + row.areaName + ' · 第 ' + row.order + ' 位'),
+      origin,
+      actions(button('打开明信片', () => open(data.version, row.area, row.id),
+        {'data-index-card': row.id, class: 'alt'})));
+  }));
 }
 
 export async function cardIndex(host, volume, signal, open) {

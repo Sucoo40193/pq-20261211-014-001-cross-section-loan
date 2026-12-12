@@ -1,9 +1,15 @@
 import {request} from './api.js';
 import {actions, box, button, element, heading, p, photo} from './ui.js';
 
-function preview(item, open) {
+function preview(item, open, sectionId) {
   const tile = item.tile ? photo(item.tile) : p('文字展签', {class: 'note'});
-  return element('li', {class: 'frame'}, tile, heading(3, item.title), p(item.nickname),
+  const provenance = item.origin && item.origin.id !== sectionId
+    ? p('跨段借展 · 原属展段：' + item.origin.title,
+      {class: 'note origin-note', 'data-origin': item.origin.id, 'data-loaned': 'true'})
+    : null;
+  return element('li', {class: 'frame' + (provenance ? ' loan-card' : ''),
+    'data-loan-card': provenance ? item.id : undefined},
+    tile, heading(3, item.title), p(item.nickname), provenance,
     actions(button('阅读明信片', () => open(item.id), {'data-card': item.id})));
 }
 
@@ -27,7 +33,7 @@ export async function folio(host, version, section, signal, focused) {
       if (!wanted.aborted) panel.replaceChildren(p(error.message, {class: 'error'}));
     }
   }
-  const cards = element('ol', {class: 'cards'}, ...overview.cards.map(item => preview(item, open)));
+  const cards = element('ol', {class: 'cards'}, ...overview.cards.map(item => preview(item, open, overview.id)));
   host.replaceChildren(heading(2, overview.title), p(overview.era + ' · 第 ' + overview.version + ' 刊', {class: 'note'}),
     p(overview.line), cards, panel);
   if (focused) await open(focused);

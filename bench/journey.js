@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
+import {artKey} from '../archives/art.js';
 
 const tagged = (page, key, value) => page.locator('[data-' + key + (value ? '="' + value + '"' : '') + ']');
+
+const LOAN_CARD = 'north-gate';
+const LOAN_KEY = artKey(LOAN_CARD);
+const LOAN_TARGET = 'lights';
 
 async function showImage(page, size) {
   await page.waitForFunction(width => Array.from(document.querySelectorAll('#desk img')).some(item =>
@@ -130,8 +135,90 @@ export async function walk(page, origin, monitor) {
   await go(page, 'index-card', 'north-gate');
   await tagged(page, 'card-title', 'north-gate').waitFor();
   const current = await page.request.get(origin + '/api/show').then(reply => reply.json());
-  return {initial, final: await monitor.metrics(), requests: monitor.rows(),
+
+  const loan = await loanChapter(page, origin, monitor);
+
+  return {initial, final: await monitor.metrics(), requests: monitor.rows(), loan,
     decision: {permission: denied.body.code, released: current.version, stands: current.sections[0].count,
       original: await page.locator('#issue').textContent(), receipt: outcome.replay,
-      content: printed.split('\n').filter(line => !line.startsWith('签发 '))}};
+      content: printed.split('\n').filter(line => !line.startsWith('签发 ')),
+      loan: {version: loan.version, revision: loan.revision, leakedImageRequests: loan.leakedImageRequests,
+        loanCardImages: loan.loanCardImages, provenanceNodes: loan.provenanceNodes, txtOrigin: loan.txtOrigin}}};
+}
+
+// 跨展段纯文字借展端到端：登记 lights 对 north-gate 的文字借展 -> 排入 lights -> 签发第 3 刊
+// -> 进入借入展段并展开借展卡，全程不得请求该卡的 tile/detail 图样。
+async function loanChapter(page, origin, monitor) {
+  monitor.boundary('loan-manage');
+  await page.getByRole('button', {name: '策展工作台', exact: true}).click();
+  await tagged(page, 'loan-board').waitFor({state: 'visible'});
+  await go(page, 'loan-board');
+  await tagged(page, 'loan-set', LOAN_CARD + ':' + LOAN_TARGET + ':text').waitFor({state: 'visible'});
+  await go(page, 'loan-set', LOAN_CARD + ':' + LOAN_TARGET + ':text');
+  const loanReceipt = await confirmed(page, tagged(page, 'loan-save', LOAN_CARD), 'loan');
+  assert.equal(loanReceipt.revision, 4);
+
+  monitor.boundary('loan-layout');
+  await go(page, 'tray', LOAN_TARGET);
+  await tagged(page, 'add', LOAN_CARD + '-text').waitFor({state: 'visible'});
+  await go(page, 'add', LOAN_CARD + '-text');
+  const layoutReceipt = await confirmed(page, tagged(page, 'save-area', LOAN_TARGET), 'layout');
+  assert.equal(layoutReceipt.revision, 5);
+
+  monitor.boundary('loan-check');
+  await go(page, 'preview');
+  await go(page, 'compare', LOAN_TARGET);
+  await tagged(page, 'loan-row', LOAN_CARD).first().waitFor({state: 'visible'});
+  assert.ok(await page.getByText(/原属展段：看台来信/u).first().isVisible());
+  await go(page, 'tray', LOAN_TARGET);
+
+  monitor.boundary('loan-publish');
+  await page.locator('input[name=name]').fill('跨段纯文字借展 · 亮灯以后');
+  const publish = await confirmed(page, tagged(page, 'publish'), 'publish');
+  assert.equal(publish.volume.version, 3);
+  assert.equal(publish.volume.sections.find(section => section.id === LOAN_TARGET).count, 2);
+
+  monitor.boundary('loan-browse');
+  await go(page, 'section', LOAN_TARGET);
+  await tagged(page, 'card', LOAN_CARD).waitFor({state: 'visible'});
+  const loanCardLi = page.locator('[data-loan-card="' + LOAN_CARD + '"]');
+  await loanCardLi.waitFor({state: 'visible'});
+  const loanCardImages = await loanCardLi.locator('img').count();
+  assert.equal(loanCardImages, 0);
+  await loanCardLi.locator('[data-origin]').waitFor();
+  await go(page, 'card', LOAN_CARD);
+  await tagged(page, 'card-title', LOAN_CARD).waitFor();
+  await page.locator('#desk .cover [data-origin]').waitFor();
+  assert.equal(await page.locator('#desk img[src*="' + LOAN_KEY + '"]').count(), 0);
+
+  const loanRows = monitor.rows().filter(row => row.phase === 'loan-browse');
+  const leakedImageRequests = loanRows
+    .filter(row => (row.category === 'tile' || row.category === 'detail') && row.path.includes(LOAN_KEY))
+    .length;
+  assert.equal(leakedImageRequests, 0);
+  const authorizedTiles = loanRows.filter(row => row.category === 'tile').map(row => row.path);
+  assert.ok(authorizedTiles.some(path => path.includes('/api/art/dusk-')), '同段已授权图文卡的缩图仍应正常请求');
+
+  const borrowSection = await page.request.get(origin + '/api/volumes/3/' + LOAN_TARGET).then(response => response.json());
+  const loanApiCard = borrowSection.cards.find(card => card.id === LOAN_CARD);
+  assert.equal(loanApiCard.mode, 'text');
+  assert.equal(loanApiCard.tile, null);
+  assert.equal(loanApiCard.origin.id, 'stands');
+  const borrowDetail = await page.request
+    .get(origin + '/api/volumes/3/' + LOAN_TARGET + '/' + LOAN_CARD).then(response => response.json());
+  assert.equal(borrowDetail.artwork, null);
+  assert.equal(borrowDetail.origin.title, '看台来信');
+  const txt = await page.request.get(origin + '/api/volumes/3.txt').then(response => response.text());
+  const txtOrigin = /亮灯以后 · 重新相聚的时光\n[\s\S]*?2\. 北门的报分声 · 木铃\n[\s\S]*?展签形式 · 文字\n原属展段 · 看台来信/u.test(txt);
+  assert.ok(txtOrigin);
+
+  const display = await page.evaluate(() => ({
+    viewport: document.documentElement.clientWidth,
+    content: document.documentElement.scrollWidth,
+    origins: document.querySelectorAll('#desk [data-origin]').length,
+  }));
+  assert.equal(display.viewport, display.content);
+
+  return {version: publish.volume.version, revision: publish.revision, leakedImageRequests,
+    loanCardImages, provenanceNodes: display.origins, txtOrigin, display};
 }

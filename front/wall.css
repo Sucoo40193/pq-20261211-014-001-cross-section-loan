@@ -40,3 +40,21 @@ label {display: grid; gap: .25rem; margin-block: .4rem;}
   .mast {padding-block: 1.3rem;}
   .strips, .cards {grid-template-columns: 1fr;}
 }
+
+/* 跨段借展与分处媒介许可 */
+.origin-note, .loan-origin {color: #356052; font-size: .92rem; overflow-wrap: anywhere;}
+.loan-card {border-color: #7fa08f;}
+.loan-slot > p.loan-origin {font-weight: 600;}
+.blocked-note {color: #932f15; font-weight: 600; overflow-wrap: anywhere;}
+.blocked-loan {border-color: #b4553a; background: #fbeee8;}
+.loan-board .frame {margin-block: .6rem;}
+.loan-summary {font-size: .9rem;}
+.loan-target {border-top: 1px dashed var(--line); padding-block: .5rem; min-width: 0;}
+.loan-target-name {font-weight: 600; font-size: .95rem; margin-bottom: .15rem;}
+.loan-target .controls {margin-block: .2rem;}
+button.loan-choice {min-height: 2.2rem; padding: .22rem .55rem; font-size: .9rem;}
+button.loan-choice.selected {color: #fffaf0; background: #356052; border-color: #356052; box-shadow: inset 0 0 0 1px #356052;}
+button.loan-choice:disabled {opacity: .55;}
+.loan-focus {outline: 3px solid #c2aa73; outline-offset: 2px;}
+[data-loan-entry], [data-loan-row] {overflow-wrap: anywhere;}
+
